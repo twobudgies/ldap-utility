@@ -36,3 +36,9 @@ test('escapes filter values', () => {
   const { escapeFilterValue } = require('../src/main/ldapService');
   assert.strictEqual(escapeFilterValue('a*(b)'), 'a\\2a\\28b\\29');
 });
+
+test('tls options only for ldaps (ldapts forces TLS otherwise)', () => {
+  const { tlsOptionsFor } = require('../src/main/ldapService');
+  assert.strictEqual(tlsOptionsFor('ldap', true), undefined);
+  assert.deepStrictEqual(tlsOptionsFor('ldaps', false), { rejectUnauthorized: false });
+});
