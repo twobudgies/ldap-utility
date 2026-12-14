@@ -31,3 +31,8 @@ test('reports connection refused on closed port', async () => {
   assert.strictEqual(res.ok, false);
   assert.strictEqual(res.steps.at(-1).errorCode, 'CONNECTION_REFUSED');
 });
+
+test('escapes filter values', () => {
+  const { escapeFilterValue } = require('../src/main/ldapService');
+  assert.strictEqual(escapeFilterValue('a*(b)'), 'a\\2a\\28b\\29');
+});
