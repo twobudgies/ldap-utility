@@ -1,6 +1,6 @@
 {
   "name": "ldap-utility",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Desktop utility to validate LDAP/LDAPS connections and troubleshoot issues",
   "main": "src/main/main.js",
   "author": "LDAP Utility",
