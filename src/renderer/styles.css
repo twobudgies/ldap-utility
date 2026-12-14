@@ -20,3 +20,8 @@ pre { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; max-he
 .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
 .muted { color:var(--muted); font-size:12px; margin-bottom:8px; }
 [hidden] { display:none !important; }
+.tablewrap { max-height:380px; overflow:auto; border:1px solid var(--border); border-radius:6px; }
+table { border-collapse:collapse; width:100%; font-size:12px; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
+th { position:sticky; top:0; background:#eef2f7; }
+.inline { display:inline; margin-left:12px; }
