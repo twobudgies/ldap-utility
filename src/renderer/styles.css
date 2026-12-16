@@ -25,3 +25,4 @@ table { border-collapse:collapse; width:100%; font-size:12px; }
 th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
 th { position:sticky; top:0; background:#eef2f7; }
 .inline { display:inline; margin-left:12px; }
+.cert { margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
