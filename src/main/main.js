@@ -1,4 +1,5 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
+const { testConnection } = require('./ldapService');
 const path = require('path');
 
 function createWindow() {
@@ -15,6 +16,8 @@ function createWindow() {
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
+
+ipcMain.handle('ldap:test', (_e, opts) => testConnection(opts));
 
 app.whenReady().then(() => {
   createWindow();
