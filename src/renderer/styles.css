@@ -15,3 +15,8 @@ button:disabled { opacity:.5; cursor:default; }
 .result.ok { background:#dcfce7; color:var(--ok); }
 .result.err { background:#fee2e2; color:var(--err); }
 pre { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; max-height:320px; overflow:auto; font-size:12px; }
+.tabs { margin-bottom:16px; }
+.tab { background:#fff; color:var(--fg); border:1px solid var(--border); }
+.tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+.muted { color:var(--muted); font-size:12px; margin-bottom:8px; }
+[hidden] { display:none !important; }
