@@ -1,0 +1,38 @@
+{
+  "name": "ldap-utility",
+  "version": "0.1.0",
+  "description": "Desktop utility to validate LDAP/LDAPS connections and troubleshoot issues",
+  "main": "src/main/main.js",
+  "author": "LDAP Utility",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist:win": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.ldaputility.app",
+    "productName": "LDAP Utility",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "LDAP-Utility-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@45.7.0": true,
+    "electron-winstaller@5.4.0": true
+  }
+}
