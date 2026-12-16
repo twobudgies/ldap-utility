@@ -5,6 +5,14 @@ const { Client } = require('ldapts');
 const noop = () => {};
 
 /**
+ * ldapts forces TLS whenever tlsOptions has a defined value, even for ldap://.
+ * So only pass them for ldaps://; STARTTLS options go to client.startTLS().
+ */
+function tlsOptionsFor(protocol, rejectUnauthorized) {
+  return protocol === 'ldaps' ? { rejectUnauthorized: rejectUnauthorized !== false } : undefined;
+}
+
+/**
  * Accepts "ldap://host:389", "ldaps://host", "host", "host:636".
  * Bare hosts default to ldap://; port defaults by scheme (389 / 636).
  */
@@ -118,7 +126,7 @@ async function testConnection(opts = {}, log = noop) {
     url: conn.url,
     timeout: timeoutMs,
     connectTimeout: timeoutMs,
-    tlsOptions: { rejectUnauthorized: opts.rejectUnauthorized !== false }
+    tlsOptions: tlsOptionsFor(conn.protocol, opts.rejectUnauthorized)
   });
   const hasCreds = !!opts.bindDn;
   if (opts.startTls && conn.protocol === 'ldap') {
@@ -151,7 +159,7 @@ async function searchDirectory(opts = {}, log = noop) {
       url: conn.url,
       timeout: timeoutMs,
       connectTimeout: timeoutMs,
-      tlsOptions: { rejectUnauthorized: opts.rejectUnauthorized !== false }
+      tlsOptions: tlsOptionsFor(conn.protocol, opts.rejectUnauthorized)
     });
     if (opts.startTls && conn.protocol === 'ldap') {
       await client.startTLS({ rejectUnauthorized: opts.rejectUnauthorized !== false });
@@ -207,4 +215,4 @@ async function testUserAuth(opts = {}, log = noop) {
   return { ok: bound.ok, stage: 'bind', userDn, steps: bound.steps };
 }
 
-module.exports = { parseConnectionString, classifyError, testConnection, searchDirectory, testUserAuth, escapeFilterValue };
+module.exports = { tlsOptionsFor, parseConnectionString, classifyError, testConnection, searchDirectory, testUserAuth, escapeFilterValue };
