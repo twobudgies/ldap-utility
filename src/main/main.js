@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const { testConnection, searchDirectory, testUserAuth } = require('./ldapService');
 const { createProfileStore } = require('./profiles');
+const { listGroups, runReport, toCsv } = require('./report');
 const { createLogger } = require('./logger');
 
 let logger;
@@ -33,6 +34,18 @@ ipcMain.handle('ldap:search', (_e, opts) => searchDirectory(opts, logFn));
 ipcMain.handle('ldap:userAuth', (_e, opts) => {
   logger.log('info', `User auth test for "${opts && opts.username}"`);
   return testUserAuth(opts, logFn);
+});
+ipcMain.handle('report:groups', (_e, opts) => listGroups(opts, logFn));
+ipcMain.handle('report:run', (_e, opts) => {
+  logger.log('info', `Report requested: attribute=${opts && opts.attribute} mode=${opts && opts.mode}`);
+  return runReport(opts, logFn);
+});
+ipcMain.handle('report:exportCsv', async (_e, rows) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: 'ldap-report.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, '\ufeff' + toCsv(rows)); // BOM so Excel reads UTF-8
+  logger.log('info', `Report exported: ${rows.length} rows -> ${filePath}`);
+  return filePath;
 });
 ipcMain.handle('profiles:list', () => profiles.list());
 ipcMain.handle('profiles:save', (_e, { name, profile }) => profiles.save(name, profile));

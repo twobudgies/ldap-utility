@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 
 document.getElementById('app').innerHTML = `
-<nav class="tabs"><button class="tab active" data-tab="connect">Connection</button><button class="tab" data-tab="tools">Search &amp; Auth</button><button class="tab" data-tab="logs">Logs</button></nav>
+<nav class="tabs"><button class="tab active" data-tab="connect">Connection</button><button class="tab" data-tab="report">Attribute Report</button><button class="tab" data-tab="tools">Search &amp; Auth</button><button class="tab" data-tab="logs">Logs</button></nav>
 <div id="tab-connect">
 <section class="card">
   <h2>Connection</h2>
@@ -21,6 +21,38 @@ document.getElementById('app').innerHTML = `
   </div>
   <p><button id="test">Validate connection</button></p>
   <div id="result"></div>
+</section>
+</div>
+<div id="tab-report" hidden>
+<section class="card">
+  <h2>Users by attribute</h2>
+  <p class="muted">Uses the connection and bind details from the Connection tab. Find users who are missing an attribute, or have / do not have a specific value.</p>
+  <div class="row">
+    <div><label>Server type</label><select id="rType"><option value="auto">Auto-detect</option><option value="ad">Active Directory</option><option value="openldap">OpenLDAP</option></select></div>
+    <div><label>Base DN (blank = auto)</label><input type="text" id="rBase" placeholder="dc=example,dc=com"></div>
+  </div>
+  <div class="row">
+    <div><label>Scope</label><select id="rScope"><option value="">All users in directory</option><option value="group">Members of a group</option></select></div>
+    <div id="rGroupBox" hidden><label>Group (type DN or load list)</label>
+      <input type="text" id="rGroup" list="groupList" placeholder="CN=Staff,OU=Groups,DC=example,DC=com"><datalist id="groupList"></datalist></div>
+  </div>
+  <p id="rGroupOpts" hidden><button id="rLoadGroups" class="secondary">Load groups</button>
+    <label class="inline"><input type="checkbox" id="rNested" checked> Include nested groups (Active Directory)</label></p>
+  <div class="row">
+    <div><label>Attribute</label><input type="text" id="rAttr" value="telephoneNumber" list="attrList">
+      <datalist id="attrList"><option>telephoneNumber</option><option>mobile</option><option>mail</option><option>title</option><option>department</option><option>manager</option><option>employeeID</option></datalist></div>
+    <div><label>Condition</label><select id="rMode">
+      <option value="missing">has no value (missing)</option><option value="present">has a value</option>
+      <option value="equals">equals</option><option value="not-equals">does not equal (incl. missing)</option><option value="contains">contains</option></select></div>
+  </div>
+  <div id="rValueBox" hidden><label>Value</label><input type="text" id="rValue"></div>
+  <p><button id="rRun">Run report</button></p>
+  <div id="rStatus"></div>
+</section>
+<section class="card" id="rResults" hidden>
+  <div class="row"><input type="text" id="rFilter" placeholder="Filter results (name, login, mail, group...)"><div><button id="rExport" class="secondary">Export CSV</button></div></div>
+  <div id="rCount" class="muted"></div>
+  <div class="tablewrap"><table id="rTable"><thead><tr><th>Name</th><th>Login</th><th>Mail</th><th>Attribute</th><th>Groups</th></tr></thead><tbody></tbody></table></div>
 </section>
 </div>
 <div id="tab-tools" hidden>
@@ -106,6 +138,7 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
   $('tab-connect').hidden = b.dataset.tab !== 'connect';
   $('tab-tools').hidden = b.dataset.tab !== 'tools';
+  $('tab-report').hidden = b.dataset.tab !== 'report';
   $('tab-logs').hidden = b.dataset.tab !== 'logs';
   if (b.dataset.tab === 'logs') loadLogs();
 }));
@@ -165,3 +198,54 @@ $('profDel').addEventListener('click', async () => {
   if ($('profileSel').value) await refreshProfiles(await window.api.invoke('profiles:remove', $('profileSel').value));
 });
 refreshProfiles();
+
+// ---- Attribute report ----
+let reportRows = [];
+const syncReportUi = () => {
+  const g = $('rScope').value === 'group';
+  $('rGroupBox').hidden = !g; $('rGroupOpts').hidden = !g;
+  $('rValueBox').hidden = !['equals', 'not-equals', 'contains'].includes($('rMode').value);
+};
+$('rScope').addEventListener('change', syncReportUi);
+$('rMode').addEventListener('change', syncReportUi);
+const reportBase = () => ({ ...base(), serverType: $('rType').value, baseDn: $('rBase').value });
+
+$('rLoadGroups').addEventListener('click', async () => {
+  $('rStatus').innerHTML = '<div class="result">Loading groups…</div>';
+  const r = await window.api.invoke('report:groups', reportBase());
+  if (!r.ok) { $('rStatus').innerHTML = `<div class="result err">${esc(r.error.code)}: ${esc(r.error.message)}\nHint: ${esc(r.error.hint)}</div>`; return; }
+  $('groupList').innerHTML = r.groups.map((g) => `<option value="${esc(g.dn)}">${esc(g.cn)}</option>`).join('');
+  $('rStatus').innerHTML = `<div class="result ok">${r.groups.length} groups loaded (${esc(r.serverType)}). Start typing in the Group box to pick one.</div>`;
+});
+
+function renderReportRows() {
+  const q = $('rFilter').value.trim().toLowerCase();
+  const rows = q ? reportRows.filter((r) => [r.name, r.login, r.mail, r.attribute, r.groups].join(' ').toLowerCase().includes(q)) : reportRows;
+  $('rCount').textContent = `${rows.length} of ${reportRows.length} users shown`;
+  const tb = $('rTable').querySelector('tbody');
+  tb.innerHTML = rows.slice(0, 2000).map((r) =>
+    `<tr title="${esc(r.dn)}"><td>${esc(r.name)}</td><td>${esc(r.login)}</td><td>${esc(r.mail)}</td><td>${esc(r.attribute)}</td><td>${esc(r.groups)}</td></tr>`).join('');
+  if (rows.length > 2000) $('rCount').textContent += ' (first 2000 displayed; export CSV for all)';
+}
+$('rFilter').addEventListener('input', renderReportRows);
+
+$('rRun').addEventListener('click', async () => {
+  $('rRun').disabled = true;
+  $('rStatus').innerHTML = '<div class="result">Running report… large directories can take a while.</div>';
+  const r = await window.api.invoke('report:run', {
+    ...reportBase(), attribute: $('rAttr').value.trim(), mode: $('rMode').value, value: $('rValue').value,
+    groupDn: $('rScope').value === 'group' ? $('rGroup').value.trim() : '', nested: $('rNested').checked
+  });
+  $('rRun').disabled = false;
+  if (!r.ok) {
+    $('rResults').hidden = true;
+    $('rStatus').innerHTML = `<div class="result err">${esc(r.error ? r.error.code + ': ' + r.error.message + '\nHint: ' + r.error.hint : 'Failed')}</div>`;
+    return;
+  }
+  reportRows = r.rows;
+  $('rStatus').innerHTML = `<div class="result ok">${r.rows.length} users found (${esc(r.serverType)}, base ${esc(r.baseDn)})\nFilter: ${esc(r.filter)}</div>`;
+  $('rResults').hidden = false; $('rFilter').value = '';
+  renderReportRows();
+});
+$('rExport').addEventListener('click', () => window.api.invoke('report:exportCsv', reportRows));
+syncReportUi();

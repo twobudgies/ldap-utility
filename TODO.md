@@ -8,5 +8,8 @@ Each item is built on its own `feature/*` branch and delivered via PR (never dir
 - [x] feature/ldap-options       - TLS options, timeout, base DN search test, user auth test, saved profiles
 - [x] feature/windows-build      - Windows portable .exe (electron-builder) + GitHub Actions build
 
+- [x] fix/plain-ldap-tls         - plain ldap:// was wrongly forced into TLS
+- [x] feature/attribute-report   - Users missing / having an attribute value, per group or whole directory, with CSV export
+
 ## Ideas for later
-- Certificate chain viewer, multiple saved profiles with encrypted passwords, paged search, export results to CSV
+- Certificate chain viewer, multiple saved profiles with encrypted passwords, certificate chain viewer, write-back (set attribute values)
