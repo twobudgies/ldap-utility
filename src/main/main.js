@@ -1,9 +1,11 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
-const { testConnection } = require('./ldapService');
+const { testConnection, searchDirectory, testUserAuth } = require('./ldapService');
+const { createProfileStore } = require('./profiles');
 const { createLogger } = require('./logger');
 
 let logger;
+let profiles;
 const path = require('path');
 
 function createWindow() {
@@ -26,6 +28,15 @@ ipcMain.handle('ldap:test', (_e, opts) => {
   logger.log('info', `Test requested: connection="${opts && opts.connectionString}" bindDn="${(opts && opts.bindDn) || '(anonymous)'}"`);
   return testConnection(opts, (level, msg) => logger.log(level, msg));
 });
+const logFn = (level, msg) => logger.log(level, msg);
+ipcMain.handle('ldap:search', (_e, opts) => searchDirectory(opts, logFn));
+ipcMain.handle('ldap:userAuth', (_e, opts) => {
+  logger.log('info', `User auth test for "${opts && opts.username}"`);
+  return testUserAuth(opts, logFn);
+});
+ipcMain.handle('profiles:list', () => profiles.list());
+ipcMain.handle('profiles:save', (_e, { name, profile }) => profiles.save(name, profile));
+ipcMain.handle('profiles:remove', (_e, name) => profiles.remove(name));
 ipcMain.handle('logs:read', () => ({ text: logger.read(), file: logger.file }));
 ipcMain.handle('logs:clear', () => { logger.clear(); return true; });
 ipcMain.handle('logs:openFolder', () => shell.openPath(logger.dir));
@@ -38,6 +49,7 @@ ipcMain.handle('logs:export', async () => {
 
 app.whenReady().then(() => {
   logger = createLogger(path.join(app.getPath('userData'), 'logs'));
+  profiles = createProfileStore(app.getPath('userData'));
   logger.log('info', `LDAP Utility ${app.getVersion()} started (${process.platform})`);
   createWindow();
   app.on('activate', () => {

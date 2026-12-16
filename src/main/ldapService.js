@@ -121,6 +121,15 @@ async function testConnection(opts = {}, log = noop) {
     tlsOptions: { rejectUnauthorized: opts.rejectUnauthorized !== false }
   });
   const hasCreds = !!opts.bindDn;
+  if (opts.startTls && conn.protocol === 'ldap') {
+    if (!(await run('STARTTLS', async () => {
+      await client.startTLS({ rejectUnauthorized: opts.rejectUnauthorized !== false });
+      return 'Connection upgraded to TLS';
+    }))) {
+      try { await client.unbind(); } catch { /* ignore */ }
+      return { ok: false, steps, connection: conn };
+    }
+  }
   const ok = await run(hasCreds ? 'LDAP bind' : 'LDAP anonymous bind', async () => {
     await client.bind(opts.bindDn || '', opts.password || '');
     return hasCreds ? `Authenticated as ${opts.bindDn}` : 'Anonymous bind accepted';
@@ -129,4 +138,73 @@ async function testConnection(opts = {}, log = noop) {
   return { ok, steps, connection: conn };
 }
 
-module.exports = { parseConnectionString, classifyError, testConnection };
+/**
+ * Connect + bind + search. Used for "search test" and "user authentication test".
+ * Returns { ok, entries[], error?: {code,hint,message} }. Never throws.
+ */
+async function searchDirectory(opts = {}, log = noop) {
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 8000;
+  let client;
+  try {
+    const conn = parseConnectionString(opts.connectionString);
+    client = new Client({
+      url: conn.url,
+      timeout: timeoutMs,
+      connectTimeout: timeoutMs,
+      tlsOptions: { rejectUnauthorized: opts.rejectUnauthorized !== false }
+    });
+    if (opts.startTls && conn.protocol === 'ldap') {
+      await client.startTLS({ rejectUnauthorized: opts.rejectUnauthorized !== false });
+    }
+    await client.bind(opts.bindDn || '', opts.password || '');
+    const scope = ['base', 'one', 'sub'].includes(opts.scope) ? opts.scope : 'sub';
+    const filter = opts.filter || '(objectClass=*)';
+    log('info', `Search base="${opts.baseDn || ''}" scope=${scope} filter=${filter}`);
+    const { searchEntries } = await client.search(opts.baseDn || '', {
+      scope,
+      filter,
+      sizeLimit: Number(opts.sizeLimit) > 0 ? Number(opts.sizeLimit) : 25,
+      attributes: opts.attributes && opts.attributes.length ? opts.attributes : undefined
+    });
+    log('info', `Search returned ${searchEntries.length} entr${searchEntries.length === 1 ? 'y' : 'ies'}`);
+    return { ok: true, entries: searchEntries };
+  } catch (err) {
+    const c = classifyError(err);
+    log('error', `Search FAILED ${c.code}: ${err.message} | hint: ${c.hint}`);
+    return { ok: false, entries: [], error: { ...c, message: err.message } };
+  } finally {
+    if (client) { try { await client.unbind(); } catch { /* ignore */ } }
+  }
+}
+
+/** Escape a value for use inside an LDAP filter (RFC 4515). */
+function escapeFilterValue(v) {
+  return String(v).replace(/[\\*()\0]/g, (c) => '\\' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+}
+
+/**
+ * Authenticate an end user: service-bind, find the user DN by attribute, then bind as that user.
+ */
+async function testUserAuth(opts = {}, log = noop) {
+  const attr = opts.userAttribute || 'uid';
+  const found = await searchDirectory({
+    ...opts,
+    scope: 'sub',
+    filter: `(${attr}=${escapeFilterValue(opts.username || '')})`,
+    sizeLimit: 2,
+    attributes: ['dn']
+  }, log);
+  if (!found.ok) return { ok: false, stage: 'lookup', error: found.error };
+  if (found.entries.length === 0) {
+    log('error', `User "${opts.username}" not found under ${opts.baseDn}`);
+    return { ok: false, stage: 'lookup', error: { code: 'USER_NOT_FOUND', hint: 'No entry matched. Check base DN and user attribute (uid / sAMAccountName / mail).', message: 'User not found' } };
+  }
+  if (found.entries.length > 1) {
+    return { ok: false, stage: 'lookup', error: { code: 'USER_AMBIGUOUS', hint: 'More than one entry matched. Narrow the base DN.', message: 'Multiple users matched' } };
+  }
+  const userDn = found.entries[0].dn;
+  const bound = await testConnection({ ...opts, bindDn: userDn, password: opts.userPassword }, log);
+  return { ok: bound.ok, stage: 'bind', userDn, steps: bound.steps };
+}
+
+module.exports = { parseConnectionString, classifyError, testConnection, searchDirectory, testUserAuth, escapeFilterValue };
