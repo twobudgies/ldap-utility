@@ -19,8 +19,9 @@ document.getElementById('app').innerHTML = `
       <label><input type="checkbox" id="insecure"> Ignore certificate errors (testing only)</label>
       <label><input type="checkbox" id="starttls"> Use STARTTLS (ldap:// only)</label></div>
   </div>
-  <p><button id="test">Validate connection</button></p>
+  <p><button id="test">Validate connection</button><button id="certView" class="secondary">View certificate</button></p>
   <div id="result"></div>
+  <div id="certResult"></div>
 </section>
 </div>
 <div id="tab-report" hidden>
@@ -125,6 +126,24 @@ $('test').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
   }
+});
+
+// ---- Certificate viewer ----
+$('certView').addEventListener('click', async () => {
+  $('certView').disabled = true;
+  $('certResult').innerHTML = '<div class="result">Reading certificate…</div>';
+  const r = await window.api.invoke('cert:inspect', base());
+  $('certView').disabled = false;
+  if (!r.ok) { $('certResult').innerHTML = `<div class="result err">${esc(r.error.code)}: ${esc(r.error.message)}</div>`; return; }
+  const head = `${r.trusted ? 'Certificate is trusted by this app' : 'Certificate is NOT trusted by this app: ' + r.trustError}\n${r.tlsVersion}, ${r.cipher}`;
+  $('certResult').innerHTML = `<div class="result ${r.trusted ? 'ok' : 'err'}">${esc(head)}</div>` + r.chain.map((c, i) => {
+    const expiry = c.daysLeft < 0 ? 'EXPIRED' : `${c.daysLeft} days left`;
+    const text = `Subject: ${c.subject}\nIssuer: ${c.issuer}${c.selfSigned ? ' (self-signed)' : ''}\nNames: ${c.altNames || '(none)'}\n` +
+      `Valid: ${c.validFrom} to ${c.validTo} (${expiry})\nSHA-256: ${c.fingerprint256}`;
+    return `<div class="cert"><strong>${i === 0 ? 'Server certificate' : 'Issuer ' + i}</strong>\n${esc(text)}\n<button class="secondary" data-cert="${i}">Save…</button></div>`;
+  }).join('');
+  $('certResult').querySelectorAll('[data-cert]').forEach((b) =>
+    b.addEventListener('click', () => window.api.invoke('cert:save', r.chain[Number(b.dataset.cert)].pem)));
 });
 
 // ---- Tabs & logs ----

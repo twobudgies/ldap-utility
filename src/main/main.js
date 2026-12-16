@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const { testConnection, searchDirectory, testUserAuth } = require('./ldapService');
 const { createProfileStore } = require('./profiles');
+const { inspectCertificate } = require('./certInfo');
 const { listGroups, runReport, toCsv } = require('./report');
 const { createLogger } = require('./logger');
 
@@ -34,6 +35,13 @@ ipcMain.handle('ldap:search', (_e, opts) => searchDirectory(opts, logFn));
 ipcMain.handle('ldap:userAuth', (_e, opts) => {
   logger.log('info', `User auth test for "${opts && opts.username}"`);
   return testUserAuth(opts, logFn);
+});
+ipcMain.handle('cert:inspect', (_e, opts) => inspectCertificate(opts, logFn));
+ipcMain.handle('cert:save', async (_e, pem) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: 'ldap-server.cer', filters: [{ name: 'Certificate', extensions: ['cer', 'pem'] }] });
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, pem);
+  return filePath;
 });
 ipcMain.handle('report:groups', (_e, opts) => listGroups(opts, logFn));
 ipcMain.handle('report:run', (_e, opts) => {
